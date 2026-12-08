@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Toluene Nitration – Live P&ID Simulator</title>
+<meta name="claude:search" content="Interactive P&ID and dynamic process simulator for a toluene mixed-acid nitration plant (nitrotoluene), based on an Aspen Plus flowsheet. Shows equipment, control loops (FIC, TIC, LIC, PIC, AIC), alarms, trips, live values and trends. Also called a process control training simulator.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6f9;--fg:#1b2430;--card:#fff;--ln:#c5cedb;--pipe:#2b5fa8;--util:#2a9d8f;--ok:#1e8e3e;--warn:#d98a00;--bad:#d93025;--eq:#eef2f8;--mut:#667385;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11151b;--fg:#e6ebf2;--card:#1a212b;--ln:#394557;--pipe:#6ea8ff;--util:#4fd1c0;--ok:#4cc26b;--warn:#f0b13a;--bad:#ff6b5e;--eq:#222b38;--mut:#93a1b5}}
+:root[data-theme="dark"]{--bg:#11151b;--fg:#e6ebf2;--card:#1a212b;--ln:#394557;--pipe:#6ea8ff;--util:#4fd1c0;--ok:#4cc26b;--warn:#f0b13a;--bad:#ff6b5e;--eq:#222b38;--mut:#93a1b5}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--ln);background:var(--card)}
+header h1{font-size:15px;margin:0 8px 0 0}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:4px 9px}
+button{cursor:pointer}button.on{background:var(--pipe);color:#fff;border-color:var(--pipe)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:10px;padding:10px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px}
+.pid{overflow:auto;max-height:82vh}
+svg text{fill:var(--fg);font-family:system-ui,sans-serif}
+.eq{fill:var(--eq);stroke:var(--fg);stroke-width:1.4}
+.pipe{fill:none;stroke:var(--pipe);stroke-width:2}.ut{fill:none;stroke:var(--util);stroke-width:2;stroke-dasharray:6 3}
+.bub{fill:var(--card);stroke:var(--fg);stroke-width:1.3;cursor:pointer}.sig{stroke:#8a6fd8;stroke-dasharray:3 2;fill:none}
+.lbl{font-size:9px;fill:var(--mut)}.val{font-size:9px;font-weight:700}
+.fp label{display:flex;justify-content:space-between;align-items:center;margin:4px 0}.fp input[type=number]{width:80px}
+.big{font-size:22px;font-weight:700}.tbl{max-height:260px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:2px 5px;border-bottom:1px solid var(--ln);text-align:left}tr{cursor:pointer}tr:hover{background:var(--eq)}
+.st-HI,.st-LO{color:var(--warn);font-weight:700}.st-HH{color:var(--bad);font-weight:700}
+.bar{height:10px;background:var(--eq);border:1px solid var(--ln);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pipe)}
+#trip{display:none;background:var(--bad);color:#fff;padding:4px 10px;border-radius:6px;font-weight:700}
+small{color:var(--mut)}
+</style></head><body>
+<header><h1>Toluene Nitration – Live P&amp;ID</h1>
+<button id="run" class="on">Pause</button>
+<select id="spd"><option value="1">1×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option></select>
+<button id="d1">CW failure R-101</button><button id="d2">Toluene supply +25%</button><button id="d3">Feed temp +15 °C</button>
+<button id="rst">Reset trip</button><button id="rs">Restart sim</button><span id="trip">⚠ TSHH-101 TRIP – toluene &amp; HNO₃ feed closed</span>
+<small id="clk"></small></header>
+<main>
+<div class="card pid"><svg id="svg" viewBox="0 0 1260 940" width="1260" height="940"></svg>
+<small>Bubbles: click any instrument. Colour: green normal · amber HI/LO · red HH/trip. Utility lines dashed. Equipment tags follow Aspen block IDs (R-1D→R-101 …). SP/ranges marked “assumed” are not in the Aspen file.</small></div>
+<div>
+<div class="card fp" id="fp"></div>
+<div class="card" style="margin-top:10px"><b>Trend</b> <small id="tn"></small><canvas id="cv" width="310" height="140" style="width:100%"></canvas></div>
+<div class="card" style="margin-top:10px"><b>Alarms: <span id="na">0</span></b><div id="al"></div></div>
+<div class="card tbl" style="margin-top:10px"><table id="tb"></table></div>
+</div></main>
+<script>
+const $=i=>document.getElementById(i),cl=(v,a,b)=>Math.min(b,Math.max(a,v)),NS='http://www.w3.org/2000/svg';
+const C={},I={},ALL=[];
+// controller: tag,desc,unit,sp,kc,ti,dir,span,lo,hi,bx,by,vx,vy,dec
+function K(tag,desc,unit,sp,kc,ti,dir,span,lo,hi,bx,by,vx,vy,dec=1,o={}){const c={tag,desc,unit,sp,sp0:sp,kc,ti,dir,span,lo,hi,bx,by,vx,vy,dec,op:50,auto:true,pv:sp,ep:0,...o};C[tag]=c;ALL.push(c)}
+function N(tag,desc,unit,lo,hi,bx,by,dec=1,o={}){const c={tag,desc,unit,lo,hi,bx,by,dec,pv:0,...o};I[tag]=c;ALL.push(c)}
+// ---- feed & reactor loops
+K('FIC-101','03-TOL toluene feed','kg/h',1300,.5,10,1,2600,1000,1600,235,150,280,150,0);
+K('FIC-103','04-H2SO4 (98%) feed','kg/h',1900,.5,10,1,3800,1500,2300,365,150,320,150,0);
+K('FIC-102','01-HNO3 (98%) feed','kg/h',1100,.5,10,1,2200,850,1350,55,255,55,285,0);
+K('FIC-104','02-SPENT acid feed (80% H2SO4)','kg/h',1350,.5,10,1,2700,1050,1650,55,350,55,320,0);
+K('TIC-101','R-101 temperature (CW)','°C',54,5,120,-1,100,48,60,255,400,300,400,1,{hh:65});
+K('TIC-102','R-102 temperature (CW)','°C',52,5,120,-1,100,46,58,420,400,465,400,1);
+K('LIC-101','R-101 level','%',50,2,300,-1,100,25,75,390,355,390,310,1);
+K('LIC-102','R-102 level','%',50,2,300,-1,100,25,75,557,258,557,300,1);
+// ---- generic temperature loops: tag,desc,sp,Tin,tau,bx,by,vx,vy
+const TH=[['TIC-103','V-101 flash temp (steam, 125 °C)',125,70,60,590,498,590,540],['TIC-104','R-103 wash temp',52,40,60,800,400,840,400],['TIC-105','R-104 neutraliser temp',56,45,60,1050,800,1085,800],['TIC-106','R-105 wash temp',52,45,60,690,800,725,800],['TIC-201','K-201 base temp (assumed SP)',125,60,90,545,850,500,850],['TIC-601','K-601 reboiler stage temp (assumed SP)',140,70,90,20,845,60,845]];
+TH.forEach(t=>K(t[0],t[1],'°C',t[2],1.2,90,1,t[2]*1.3,t[2]-8,t[2]+8,t[5],t[6],t[7],t[8],1,{Tin:t[3],tau:t[4],T:t[2]}));
+// ---- generic level loops: tag,desc,nom,tau,bx,by,vx,vy
+const LV=[['LIC-103','D-101 acid/organic interface',4300,300,620,400,660,400],['LIC-104','V-101 sump (REC-ACID)',3900,300,700,590,660,590],['LIC-105','R-103 level',2400,300,905,258,905,300],['LIC-106','D-102 interface',2400,300,1030,365,990,365],['LIC-107','R-104 level',2370,300,1025,678,1025,720],['LIC-108','D-103 interface',2370,300,970,790,930,790],['LIC-109','R-105 level',2300,300,672,678,672,720],['LIC-110','D-104 interface',2300,300,630,790,590,790],['LIC-201','K-201 base level',1780,300,390,905,390,870],['LIC-601','K-601 sump level',800,300,170,880,130,880]];
+LV.forEach(t=>K(t[0],t[1],'%',50,2,300,-1,100,20,80,t[4],t[5],t[6],t[7],1,{nom:t[2],tau:t[3],L:50}));
+K('LIC-602','V-601 reflux drum (manip. distillate)','%',50,2,300,-1,100,20,80,20,480,60,480,1,{nom:8820,tau:200,L:50});
+// ---- pressure
+K('PIC-101','V-101 flash pressure (vac)','bar',.1,1.5,20,-1,.2,.06,.14,745,440,745,480,3,{P0:.1,P:.1});
+K('PIC-201','K-201 top pressure (vac)','bar',.1,1.5,20,-1,.2,.06,.14,485,550,485,590,3,{P0:.1,P:.1});
+K('PIC-601','K-601 top pressure (vac)','bar',.16,1.5,20,-1,.32,.1,.22,165,470,125,470,3,{P0:.16,P:.16});
+// ---- wash water / chemicals / reflux
+K('FIC-105','09-WATER wash (assumed 600)','kg/h',600,.5,10,1,1200,450,750,880,150,840,150,0);
+K('FIC-107','WATER1 to R-104','kg/h',450,.5,10,1,900,330,570,1170,780,1170,740,0);
+K('FIC-108','WATER2 to R-105','kg/h',500,.5,10,1,1000,380,620,780,640,740,640,0);
+K('FIC-602','K-601 reflux (RR=8 × D)','kg/h',7840,.5,10,1,15680,6500,9000,240,580,200,580,0);
+K('AIC-101','R-104 pH → Na2CO3 valve','pH',8,1.5,60,1,14,6.5,9.5,1170,660,1170,700,2);
+// ---- indicators
+N('FT-106','NA2CO3 soln flow','kg/h',60,180,1210,672,0);
+N('PT-101','R-101 pressure','bar',.9,1.3,235,215,3);N('TT-103','R-101 CW outlet','°C',30,50,340,430,1);
+N('AIT-102','R-102 toluene (wt%)','%',0,6,557,345,2);N('AIT-201','K-201 bottoms toluene','ppm',0,100,350,780,1);
+N('FT-201','014-K2T toluene recycle','kg/h',0,300,400,500,0);N('FT-301','016-P1 to K-601 feed','kg/h',1200,2400,270,830,0);
+N('FT-601','017-K6T distillate','kg/h',700,1300,95,455,0);N('AIT-601','017-K6T o-NT purity','wt%',90,100,20,410,2);
+N('TAHH-101','R-101 high-high temp trip','°C',0,65,365,262,1);N('LT-101','V-101 vapour rate','kg/h',0,600,730,430,0);
+N('PSV-101','R-101 relief (set 3 bar g)','—',0,1,300,222,0,{txt:'PSV'});
+// ---------- PLANT STATE
+const NOM={tol:1300,hn:1100,sa:1900,sp:1350};let S,R1,R2;
+function mkR(T){return{T,m:{tol:20,hn:40,on:226,mn:35,pn:142,dnt:12,ac:805}}}
+function init(){S={t:0,q:{tol:1300,hn:1100,sa:1900,sp:1350,w:600,h1:450,h2:500,r:7840},rec:0,org:{on:1000,mn:160,pn:630,dnt:54},cw:false,tolMul:1,feedDT:0,trip:false,ph:8,hist:{},na:120,V:8820};
+R1=mkR(54);R2=mkR(52);S.rec=20;
+ALL.forEach(c=>{if(c.sp0!==undefined){c.sp=c.sp0;c.op=50;c.auto=true;c.ep=0}c.hist=[]})}
+const sum=m=>Object.values(m).reduce((a,b)=>a+b,0);
+function rstep(r,inf,Tin,out,op,dt,Tcw){
+ const M=sum(r.m),m=r.m,h=dt/3600,A=Math.exp(6014*(1/327.15-1/(r.T+273.15)))*1280/Math.max(M,300);
+ const ro=.79*A*m.tol*m.hn,rm=.122*A*m.tol*m.hn,rp=.49*A*m.tol*m.hn,r4=.0045*A*m.on*m.hn,rt=ro+rm+rp,f=out/M;
+ const d={tol:inf.tol-f*m.tol-rt,hn:inf.hn-f*m.hn-.684*rt-.4595*r4,on:inf.on-f*m.on+1.4884*ro-r4,mn:inf.mn-f*m.mn+1.4884*rm,pn:inf.pn-f*m.pn+1.4884*rp,dnt:inf.dnt-f*m.dnt+1.328*r4,ac:inf.ac-f*m.ac+.1956*rt+.1313*r4};
+ for(const k in d)m[k]=Math.max(0,m[k]+d[k]*h);
+ const Q=(rt/92.14+r4/137.14)*130000/3600,Qf=sum(inf)/3600*1.9*(Tin-r.T),Qc=(S.cw&&r===R1?0:50)*(r.T-Tcw)*op/100;
+ r.T+= (Q+Qf-Qc)/(M*1.9)*dt;r.T=cl(r.T,5,140);
+ const o={};for(const k in m)o[k]=f*m[k];return o}
+function pid(c,dt){if(!c.auto)return;const e=c.dir*(c.sp-c.pv)/c.span*100;c.op=cl(c.op+c.kc*((e-c.ep)+e*dt/c.ti),0,100);c.ep=e}
+function step(dt){
+ const q=S.q,lag=(x,t,u)=>x+(t-x)*Math.min(1,dt/u);
+ if(R1.T>70)S.trip=true;
+ const z=S.trip?0:1;
+ q.tol=lag(q.tol,(z*C['FIC-101'].op)/100*2*NOM.tol*S.tolMul,3);q.hn=lag(q.hn,z*C['FIC-102'].op/100*2*NOM.hn,3);
+ q.sa=lag(q.sa,C['FIC-103'].op/100*2*NOM.sa,3);q.sp=lag(q.sp,C['FIC-104'].op/100*2*NOM.sp,3);
+ q.w=lag(q.w,C['FIC-105'].op/100*1200,3);q.h1=lag(q.h1,C['FIC-107'].op/100*900,3);q.h2=lag(q.h2,C['FIC-108'].op/100*1000,3);q.r=lag(q.r,C['FIC-602'].op/100*15680,3);
+ const na=C['AIC-101'].op/100*240;S.na=lag(S.na,na,3);
+ const Tin=25+S.feedDT;
+ const in1={tol:q.tol,hn:q.hn*.98,on:0,mn:0,pn:0,dnt:0,ac:q.hn*.02+q.sa+q.sp};
+ const o1=rstep(R1,in1,Tin,C['LIC-101'].op*113,C['TIC-101'].op,dt,30);
+ const in2={...o1};in2.tol+=S.rec;
+ const o2=rstep(R2,in2,R1.T,C['LIC-102'].op*113,C['TIC-102'].op,dt,30);
+ const out2=sum(o2),pf=Math.max(.05,out2/5650);
+ S.rec=lag(S.rec,o2.tol*.9999,300);
+ for(const k of['on','mn','pn','dnt'])S.org[k]=lag(S.org[k],o2[k],300);
+ const nt=sum(S.org),aq=(o2.ac+o2.hn);
+ // controllers: PV update
+ const pv=(t,v)=>{C[t].pv=v};
+ pv('FIC-101',q.tol);pv('FIC-102',q.hn);pv('FIC-103',q.sa);pv('FIC-104',q.sp);pv('FIC-105',q.w);pv('FIC-107',q.h1);pv('FIC-108',q.h2);pv('FIC-602',q.r);
+ pv('TIC-101',R1.T);pv('TIC-102',R2.T);
+ pv('LIC-101',sum(R1.m)/2560*100);pv('LIC-102',sum(R2.m)/2560*100);
+ TH.forEach(t=>{const c=C[t[0]],G=2*(c.sp0-c.Tin);c.T=lag(c.T,c.Tin+(S.feedDT*.3)+G*c.op/100,c.tau);c.pv=c.T});
+ LV.forEach(t=>{const c=C[t[0]];c.L=cl(c.L+50*(c.nom*pf-c.op/100*2*c.nom)/(c.nom*c.tau)*dt,0,100);c.pv=c.L});
+ {const c=C['LIC-602'],V=8820*C['TIC-601'].op/50,D=c.op/100*1960;S.D=D;c.L=cl(c.L+50*(V-q.r-D)/(8820*c.tau)*dt,0,100);c.pv=c.L}
+ [['PIC-101',.1],['PIC-201',.1],['PIC-601',.16]].forEach(([t,p0])=>{const c=C[t];c.P=lag(c.P,p0*(1+(50-c.op)/50*.8)*(1+.5*(pf-1)),8);c.pv=c.P});
+ S.ph=lag(S.ph,8+4*(S.na/(120*Math.max(.3,pf))-1),20);C['AIC-101'].pv=cl(S.ph,0,14);
+ ALL.forEach(c=>{if(c.kc)pid(c,dt)});
+ // indicators
+ const D=S.D||980,RR=q.r/Math.max(D,50),ont=S.org.on,pur=(Math.min(D,ont)*.9999)/Math.max(D,50)*(1-Math.exp(-.5*RR))*100;
+ I['FT-106'].pv=S.na;I['PT-101'].pv=1+.02*(R1.T-54)/6+.01*(sum(R1.m)/1280);I['TT-103'].pv=30+(R1.T-30)*.5*C['TIC-101'].op/50*.35+(S.cw?20:0);
+ I['AIT-102'].pv=o2.tol/out2*100;I['AIT-201'].pv=40+(C['PIC-201'].pv-.1)*2000+(C['TIC-201'].pv-125)*3;
+ I['FT-201'].pv=S.rec;I['FT-301'].pv=nt;I['FT-601'].pv=D;I['AIT-601'].pv=cl(pur,0,99.99);I['TAHH-101'].pv=R1.T;I['LT-101'].pv=aq*.11*(1+(C['TIC-103'].pv-125)*.04);I['PSV-101'].pv=R1.T>85?1:0;
+ S.t+=dt}
+// ---------- SVG
+const sv=$('svg'),el=(t,a,p,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!==undefined)e.textContent=x;(p||sv).appendChild(e);return e};
+const defs=el('defs',{});const mk=el('marker',{id:'ar',markerWidth:8,markerHeight:8,refX:7,refY:4,orient:'auto'},defs);el('path',{d:'M0,0 L8,4 L0,8z',fill:'var(--pipe)'},mk);
+const EQ=[['v',300,300,70,90,'R-101','R-1D nitrator 1  54°C'],['v',480,300,70,90,'R-102','R-2D nitrator 2  52°C'],['d',660,300,120,60,'D-101','F-1D acid sep.'],['f',660,510,60,110,'V-101','FLASH1 125°C/0.1 bar'],['v',840,300,70,90,'R-103','R-3D water wash'],['d',990,300,110,60,'D-102','F-2D'],['v',1100,720,70,90,'R-104','R-5D Na2CO3 wash'],['d',930,720,110,60,'D-103','F-3D'],['v',740,720,70,90,'R-105','R-6D wash'],['d',590,720,100,60,'D-104','F-4D'],['c',430,730,60,200,'K-201','DSTWU 0.1 bar'],['c',130,740,60,220,'K-601','RADFRAC 51 stg, 0.16 bar'],['d',130,520,60,30,'V-601','reflux drum'],['m',110,300,22,0,'M-101','B16D mixer'],['o',430,590,14,0,'E-201','cond.'],['o',130,590,14,0,'E-601','cond.'],['o',500,810,14,0,'E-202','reb.'],['o',60,800,14,0,'E-602','reb.'],['o',300,870,16,0,'P-101','pump']];
+const PIPES=[[[20,285],[90,285]],[[20,320],[90,320]],[[132,300],[265,300]],[[280,70],[280,255]],[[320,70],[320,255]],[[335,310],[445,310]],[[515,300],[600,300]],[[720,290],[805,290]],[[660,330],[660,455]],[[690,480],[790,480]],[[660,565],[660,610]],[[840,70],[840,255]],[[875,300],[935,300]],[[1045,290],[1100,290],[1100,675]],[[990,330],[990,420]],[[1200,700],[1135,700]],[[1200,740],[1135,740]],[[1065,720],[985,720]],[[930,750],[930,830]],[[875,710],[775,710]],[[740,620],[740,675]],[[705,720],[640,720]],[[590,750],[590,830]],[[540,710],[460,710]],[[430,630],[430,597]],[[430,583],[430,450],[495,450],[495,345]],[[452,590],[520,590]],[[430,830],[430,870],[316,870]],[[300,862],[240,862],[240,730],[160,730]],[[130,630],[130,597]],[[130,583],[130,535]],[[100,520],[60,520],[60,440]],[[160,520],[200,520],[200,640],[160,640]],[[125,505],[125,440]],[[130,850],[130,915]]];
+const UT=[[[300,440],[300,345]],[[465,430],[465,345]],[[840,440],[840,345]],[[560,540],[625,540]],[[1085,850],[1085,765]],[[725,830],[725,765]],[[500,880],[500,824]],[[60,870],[60,814]]];
+const LB=[[22,278,'01-HNO3'],[22,336,'02-SPENT'],[150,292,'B16S'],[238,90,'03-TOL'],[326,90,'04-H2SO4'],[345,304,'05-R1'],[520,292,'06-R2'],[735,283,'07-SEP1'],[665,350,'WAT-ACID'],[715,472,'WATER-VA'],[665,625,'REC-ACID'],[848,90,'09-WATER'],[880,292,'08-R3'],[1055,283,'010-SEP2'],[995,440,'WAT-02'],[1140,692,'Na2CO3'],[1140,758,'WATER1'],[1020,738,'011-R4'],[935,850,'WASTE2'],[790,702,'012-SEP3'],[745,640,'WATER2'],[645,738,'012-R5'],[595,850,'WASTE3'],[480,702,'013-SEP4'],[436,520,'014-K2T'],[340,885,'015-K2B'],[175,722,'016-P1'],[65,436,'017-K6T'],[135,925,'018-K6B'],[200,600,'reflux'],[240,495,''],[305,445,'CW'],[470,440,'CW'],[845,445,'steam'],[565,556,'steam'],[1090,858,'steam'],[730,838,'steam'],[505,890,'steam'],[65,880,'steam']];
+PIPES.forEach(p=>el('polyline',{points:p.map(a=>a.join(',')).join(' '),class:'pipe','marker-end':'url(#ar)'}));
+UT.forEach(p=>el('polyline',{points:p.map(a=>a.join(',')).join(' '),class:'ut'}));
+LB.forEach(l=>el('text',{x:l[0],y:l[1],class:'lbl'},0,l[2]));
+EQ.forEach(([t,x,y,w,h,tag,nm])=>{const g=sv;
+ if(t=='v'){el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:12,class:'eq'});el('line',{x1:x,y1:y-h/2-12,x2:x,y2:y+22,stroke:'var(--fg)','stroke-width':2});el('line',{x1:x-14,y1:y+22,x2:x+14,y2:y+22,stroke:'var(--fg)','stroke-width':3});el('circle',{cx:x,cy:y-h/2-14,r:6,class:'eq'})}
+ else if(t=='d'||t=='f')el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:t=='d'?h/2:14,class:'eq'});
+ else if(t=='c'){el('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:8,class:'eq'});for(let i=y-h/2+14;i<y+h/2-6;i+=14)el('line',{x1:x-w/2,x2:x+w/2,y1:i,y2:i,stroke:'var(--ln)'})}
+ else if(t=='m')el('path',{d:`M${x-22},${y-18} L${x+22},${y} L${x-22},${y+18}z`,class:'eq'});
+ else el('circle',{cx:x,cy:y,r:w,class:'eq'});
+ const ty=t=='c'?y+h/2+16:t=='o'?y-w-4:y+(h||0)/2+14;el('text',{x:x-(t=='v'?30:0)-(t=='o'?-20:0),y:ty,'font-size':10,'font-weight':700,'text-anchor':t=='o'?'start':'middle'},0,tag);
+ if(t!='o'&&t!='m')el('text',{x,y:ty+11,class:'lbl','text-anchor':'middle'},0,nm)});
+// valves + bubbles
+function valve(x,y){el('path',{d:`M${x-8},${y-6} L${x+8},${y+6} L${x+8},${y-6} L${x-8},${y+6}z`,class:'eq'})}
+ALL.forEach(c=>{const g=el('g',{});c.g=g;
+ if(c.vx!==undefined){el('line',{x1:c.bx,y1:c.by,x2:c.vx,y2:c.vy-6,class:'sig'},g);valve(c.vx,c.vy)}
+ const sh=c.tag.startsWith('PSV')?el('path',{d:`M${c.bx-12},${c.by+10} L${c.bx},${c.by-12} L${c.bx+12},${c.by+10}z`,class:'bub'},g):c.tag.startsWith('TAHH')?el('path',{d:`M${c.bx},${c.by-15} L${c.bx+15},${c.by} L${c.bx},${c.by+15} L${c.bx-15},${c.by}z`,class:'bub'},g):el('circle',{cx:c.bx,cy:c.by,r:15,class:'bub'},g);
+ c.sh=sh;const p=c.tag.split('-');el('text',{x:c.bx,y:c.by-2,'font-size':8.5,'text-anchor':'middle','font-weight':700},g,p[0]);el('text',{x:c.bx,y:c.by+8,'font-size':8.5,'text-anchor':'middle'},g,p[1]);
+ c.vt=el('text',{x:c.bx,y:c.by+27,class:'val','text-anchor':'middle'},g,'');
+ g.addEventListener('click',()=>sel(c.tag))});
+// ---------- UI
+let SEL='TIC-101',run=true;
+const alarm=c=>{if(c.hh&&c.pv>c.hh)return'HH';if(c.pv>c.hi)return'HI';if(c.pv<c.lo)return'LO';return''};
+function sel(t){SEL=t;fp()}
+function fp(){const c=C[t=SEL]||I[SEL];const o=c.kc!==undefined;
+ $('fp').innerHTML=`<b>${c.tag}</b> <small>${c.desc}</small><div class="big" id="fpv"></div><small>${c.unit||''} · alarm LO ${c.lo} / HI ${c.hi}${c.hh?' / HH '+c.hh:''}</small>`+(o?`<label>Setpoint <input type="number" id="fsp" step="any" value="${+c.sp.toFixed(3)}"></label><label>Mode <span><button id="ma" class="${c.auto?'on':''}">AUTO</button> <button id="mm" class="${c.auto?'':'on'}">MAN</button></span></label><label>Output % <input type="number" id="fop" step="1" min="0" max="100" value="${c.op.toFixed(1)}"></label><div class="bar"><i id="fb"></i></div><label>Kc <input type="number" id="fkc" step="0.1" value="${c.kc}"></label><label>Ti (s) <input type="number" id="fti" step="5" value="${c.ti}"></label><small>${c.dir>0?'Reverse':'Direct'} acting · velocity-form PI</small>`:'<small>Indicator / transmitter only (no loop)</small>');
+ if(o){$('fsp').onchange=e=>c.sp=+e.target.value;$('ma').onclick=()=>{c.auto=true;fp()};$('mm').onclick=()=>{c.auto=false;fp()};$('fop').onchange=e=>{c.auto=false;c.op=cl(+e.target.value,0,100);fp()};$('fkc').onchange=e=>c.kc=+e.target.value;$('fti').onchange=e=>c.ti=Math.max(1,+e.target.value)}
+ $('tn').textContent=' '+c.tag}
+function draw(){
+ let na=0,al='';
+ ALL.forEach(c=>{const a=alarm(c);c.sh.style.stroke=a=='HH'?'var(--bad)':a?'var(--warn)':'var(--ok)';c.sh.style.strokeWidth=c.tag==SEL?3:1.4;
+  c.vt.textContent=c.txt&&!c.kc?(c.pv?'LIFT':'closed'):(+c.pv).toFixed(c.dec);if(a){na++;al+=`<div class="st-${a}">${c.tag} ${a} ${(+c.pv).toFixed(c.dec)} ${c.unit}</div>`}});
+ $('na').textContent=na;$('al').innerHTML=al||'<small>none</small>';$('trip').style.display=S.trip?'inline-block':'none';
+ $('clk').textContent=' sim '+Math.floor(S.t/60)+' min';
+ const c=C[SEL]||I[SEL];const v=$('fpv');if(v)v.textContent=(+c.pv).toFixed(c.dec)+' '+(c.unit||'');
+ if(c.kc!==undefined){const b=$('fb');if(b)b.style.width=c.op+'%';const f=$('fop');if(f&&document.activeElement!==f)f.value=c.op.toFixed(1)}
+ $('tb').innerHTML='<tr><th>Tag</th><th>PV</th><th>SP</th><th></th></tr>'+ALL.map(c=>`<tr data-t="${c.tag}"><td>${c.tag}</td><td>${(+c.pv).toFixed(c.dec)}</td><td>${c.kc!==undefined?(+c.sp).toFixed(c.dec):'–'}</td><td class="st-${alarm(c)}">${alarm(c)}</td></tr>`).join('');
+ $('tb').querySelectorAll('tr[data-t]').forEach(r=>r.onclick=()=>sel(r.dataset.t));
+ const cv=$('cv'),x=cv.getContext('2d'),W=cv.width,H=cv.height;x.clearRect(0,0,W,H);const h=c.hist||[];
+ if(h.length>2){let lo=1e9,hi=-1e9;h.forEach(p=>{lo=Math.min(lo,p[0],p[1]);hi=Math.max(hi,p[0],p[1])});if(hi-lo<1e-6){hi+=1;lo-=1}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+  const st=getComputedStyle(document.documentElement);const ln=(i,col)=>{x.beginPath();x.strokeStyle=col;x.lineWidth=1.6;h.forEach((p,k)=>{const X=k/(h.length-1)*(W-4)+2,Y=H-4-(p[i]-lo)/(hi-lo)*(H-8);k?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke()};
+  if(c.kc!==undefined)ln(1,st.getPropertyValue('--warn').trim()||'#d98a00');ln(0,st.getPropertyValue('--pipe').trim()||'#2b5fa8');x.fillStyle=st.getPropertyValue('--mut').trim()||'#666';x.font='10px sans-serif';x.fillText(hi.toFixed(c.dec),3,10);x.fillText(lo.toFixed(c.dec),3,H-4)}}
+let acc=0;function tick(){if(!run)return;const adv=+$('spd').value*.1;const n=Math.ceil(adv/.5);for(let i=0;i<n;i++)step(adv/n);
+ if(Math.floor(S.t/2)!=S.hk){S.hk=Math.floor(S.t/2);ALL.forEach(c=>{c.hist.push([c.pv,c.sp!==undefined?c.sp:c.pv]);if(c.hist.length>240)c.hist.shift()})}draw()}
+$('run').onclick=e=>{run=!run;e.target.textContent=run?'Pause':'Run';e.target.classList.toggle('on',run)};
+const tg=(id,f)=>$(id).onclick=e=>{e.target.classList.toggle('on');f(e.target.classList.contains('on'))};
+tg('d1',v=>S.cw=v);tg('d2',v=>S.tolMul=v?1.25:1);tg('d3',v=>S.feedDT=v?15:0);
+$('rst').onclick=()=>{if(R1.T<65)S.trip=false};
+$('rs').onclick=()=>{init();['d1','d2','d3'].forEach(i=>$(i).classList.remove('on'));fp()};
+init();fp();setInterval(tick,100);draw();
+</script></body></html>
