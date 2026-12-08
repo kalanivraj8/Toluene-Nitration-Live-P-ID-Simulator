@@ -3,7 +3,7 @@
 
 An interactive, browser-based P&ID and dynamic process simulator for a **toluene mixed-acid nitration plant** (toluene → o/m/p-nitrotoluene + dinitrotoluene), built from an Aspen Plus flowsheet (`deepak NITRO (NT) 1.apwz`).
 
-**Live demo:** `https://<your-username>.github.io/<repo-name>/`
+
 
 No install, no build step, no dependencies. It is a single `index.html` file.
 
@@ -37,17 +37,14 @@ No install, no build step, no dependencies. It is a single `index.html` file.
 
 Open `index.html` in any modern browser. Or serve it:
 
-```bash
-python3 -m http.server 8000
-# then open http://localhost:8000
-```
+
 
 ## Deploy on GitHub Pages (share a link)
 
 1. Create a new GitHub repository and upload all files from this folder (keep the `.github` folder).
 2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-3. Push to `main`. The workflow in `.github/workflows/pages.yml` deploys the site.
-4. Your link will be `https://<your-username>.github.io/<repo-name>/`.
+3. Push to `main`. The workflow in  deploys the site.
+4. Your link will be
 
 (Alternative without Actions: Settings → Pages → Source "Deploy from a branch" → `main` / `/ (root)`.)
 
