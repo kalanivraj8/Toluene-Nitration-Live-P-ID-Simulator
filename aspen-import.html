@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Aspen Import – Nitration PFD of Toluene</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>try{document.documentElement.dataset.theme=localStorage.getItem("u100theme")||"light"}catch(e){document.documentElement.dataset.theme="light"}</script><link rel="stylesheet" href="style.css"></head><body>
+<header id="hd"></header>
+<div class="page">
+<div class="card"><b>Aspen Import – controller proposal for any Aspen Plus flowsheet</b><br>
+<small>Load an Aspen Plus backup (.bkp) or a compressed project (.apwz). The page reads the blocks, streams and specifications, draws the flowsheet, proposes a complete control structure with a description of every controller, and exports tables for your report and a configuration file for the MATLAB scripts. Everything runs in your browser; the file is not uploaded anywhere.</small></div>
+<div class="card"><div class="dz" id="dz"><p><b>Drop an Aspen file here</b> (.bkp or .apwz) or <button id="pick">choose a file</button><input type="file" id="file" accept=".bkp,.apwz,.zip,.txt,.backup" style="display:none"></p>
+<p><button id="samp" class="on">Use this project's Aspen file (toluene nitration)</button></p>
+<small>In Aspen Plus: <b>File → Save As → Aspen Plus Backup (*.bkp)</b>. The .bkp is a text file and works in every Aspen version.</small></div><p id="msg" class="dm"></p></div>
+<div id="out" style="display:none">
+<div class="card" id="sum"></div>
+<div class="card sc"><b>Flowsheet (drawn automatically from the stream connections)</b><div id="fs" style="overflow:auto;margin-top:6px"></div><small>Feeds enter from the top, products leave from the bottom, recycles run above the units.</small></div>
+<div class="g2"><div class="card sc"><b>Unit blocks</b><div id="tb"></div></div><div class="card sc"><b>Feed streams</b><div id="tf"></div></div></div>
+<div class="card"><b>Proposed controllers</b> <small>(rule-based starting point – review with your supervisor)</small>
+ <p><button id="ex1">Download CSV</button> <button id="ex2">Copy Markdown for the report</button> <button id="ex3">Download MATLAB config (config_loops.m)</button> <span id="cp" class="dm"></span></p><div class="sc" id="tl"></div></div>
+<div class="card sc"><b>Transmitters, indicators and trips</b><div id="ti"></div></div>
+<div class="card"><b>How the proposal is made</b><ul>
+<li><b>Every feed</b> gets a flow controller at its file value. <b>Every vessel</b> gets a level controller on its outlet.</li>
+<li><b>Reactors (RCSTR)</b> get temperature control through a jacket cascade (master reactor temperature → slave jacket temperature → coolant valve) plus a high-high temperature trip, because most reactions release heat.</li>
+<li><b>Flashes and separators</b> get pressure, temperature and level loops. <b>Columns</b> get top pressure, reflux, sump temperature, two level loops and an optional purity analyser loop.</li>
+<li><b>Heaters / coolers</b> get outlet-temperature control. <b>Pumps</b> get discharge-pressure indication.</li>
+<li>Setpoints come from the file where it contains them; blank cells need design information (for example reflux flow). Alarm ranges are suggestions.</li>
+<li>The Aspen paths in the MATLAB config are best guesses. Check each one in <b>Aspen → Tools → Variable Explorer</b> before running.</li></ul>
+<p class="dm">This page produces the control design and the MATLAB configuration for any flowsheet. The live simulator (DCS pages) was built for the toluene nitration plant; a new plant needs its own dynamic model, for example from Aspen Dynamics, which the MATLAB scripts can use.</p></div>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="nav.js"></script><script>buildHeader('imp',false)</script>
+<script src="aspen-tools.js"></script><script src="aspen-view.js"></script><script src="aspen-sample.js"></script>
+<script>
+const $=i=>document.getElementById(i);let M=null,CT=null;
+function show(m,name){M=m;CT=proposeControl(m);const h=modelHTML(m,CT);$('out').style.display='block';$('sum').innerHTML='<b>'+esc(name)+'</b><br>'+h.summary;$('fs').innerHTML=flowsheetSVG(m);$('tb').innerHTML=h.blocks;$('tf').innerHTML=h.feeds;$('tl').innerHTML=h.loops;$('ti').innerHTML=h.inds;$('msg').textContent='Loaded '+name+'.';$('out').scrollIntoView({behavior:'smooth'})}
+async function readFile(f){try{$('msg').textContent='Reading '+f.name+' …';let text;
+ if(/\.(apwz|zip)$/i.test(f.name)){if(!window.JSZip)throw new Error('JSZip could not load (internet needed for .apwz). Use the .bkp file instead.');const z=await JSZip.loadAsync(f);const k=Object.keys(z.files).find(n=>/\.bkp(\.backup)?$/i.test(n)||/\.backup$/i.test(n));if(!k)throw new Error('No .bkp inside this archive. In Aspen use File → Save As → Aspen Plus Backup (*.bkp).');text=await z.files[k].async('string')}
+ else text=await f.text();
+ const m=parseAspen(text);if(!m.blocks.length)throw new Error('No unit blocks found. Is this an Aspen Plus backup (.bkp) file?');show(m,f.name)}catch(e){$('msg').textContent='Error: '+e.message}}
+$('pick').onclick=()=>$('file').click();$('file').onchange=e=>e.target.files[0]&&readFile(e.target.files[0]);
+const dz=$('dz');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');e.dataTransfer.files[0]&&readFile(e.dataTransfer.files[0])};
+$('samp').onclick=()=>show(SAMPLE,'deepak NITRO (NT) 1.apwz (this project)');
+const dl=(n,t,mime)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:mime||'text/plain'}));a.download=n;a.click()};
+$('ex1').onclick=()=>dl('controllers.csv',toCSV([['Tag','Block','Service','PV','Unit','SV','Manipulated variable','Action','Alarm LO','Alarm HI','Description','Aspen PV path','Aspen MV path'],...CT.loops.map(l=>[l.tag,l.block,l.service,l.pv,l.unit,l.sp,l.mv,l.action,l.lo,l.hi,l.desc,l.pvPath,l.mvPath])]),'text/csv');
+$('ex2').onclick=async()=>{const t=loopsMarkdown(CT);try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}$('cp').textContent='Copied – paste into your report.'};
+$('ex3').onclick=()=>dl('config_loops.m',matlabConfig(M,CT));
+</script></body></html>

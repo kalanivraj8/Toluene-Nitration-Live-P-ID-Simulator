@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tuning – Nitration PFD of Toluene</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>try{document.documentElement.dataset.theme=localStorage.getItem("u100theme")||"light"}catch(e){document.documentElement.dataset.theme="light"}</script><link rel="stylesheet" href="style.css"></head><body>
+<header id="hd"></header>
+<div class="page"><div class="card"><b id="wbt"></b></div><div id="wbb"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="nav.js"></script><script>buildHeader('tun',true)</script>
+<script src="plant.js"></script><script src="wb.js"></script>
+<script>startSim();WB.tag=(location.hash.slice(1)&&C[location.hash.slice(1)])?location.hash.slice(1):'TIC-101';WB.tab=location.hash=='#glossary'?8:0;rend();
+addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(t=='glossary'){WB.tab=8;rend()}else if(C[t]){WB.tag=t;WB.tc=null;rend()}});</script></body></html>
