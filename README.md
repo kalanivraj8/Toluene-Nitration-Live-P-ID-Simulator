@@ -1,69 +1,33 @@
-# Toluene-Nitration-Live-P-ID-Simulator
-# Toluene Nitration – Live P&ID Simulator
+# Nitration PFD of Toluene – DCS graphics, simulator, tuning workbench, Aspen import, MATLAB link
 
-An interactive, browser-based P&ID and dynamic process simulator for a **toluene mixed-acid nitration plant** (toluene → o/m/p-nitrotoluene + dinitrotoluene), built from an Aspen Plus flowsheet (`deepak NITRO (NT) 1.apwz`).
+Prepared by **Vraj H. Kalani** · Guide: **Dr. Jalesh L. Purohit**
 
+Operator-style DCS graphics of a toluene mixed-acid nitration plant with a live process simulation and a PID-tuning workbench, built from an Aspen Plus flowsheet. Light and dark theme (button at top right). No install, no build step.
 
+**Live demo:** https://kalanivraj8.github.io/Toluene-Nitration-Live-P-ID-Simulator/home.html
 
-No install, no build step, no dependencies. It is a single `index.html` file.
-
-## Features
-
-- Full P&ID with 14 Aspen blocks (renamed to plant tags, e.g. `R-1D` → `R-101`):
-  mixer M-101, nitrators R-101/R-102, separators D-101…D-104, vacuum flash V-101,
-  wash/neutralisation reactors R-103/R-104/R-105, column K-201, pump P-101, column K-601
-  with condensers, reboilers and reflux drum
-- All Aspen stream names shown on the lines (01-HNO3 … 018-K6B, 014-K2T recycle)
-- About 40 instruments: FIC, TIC, LIC, PIC, AIC loops plus FT/PT/TT/AIT indicators
-- Click any instrument to change setpoint, AUTO/MAN mode, output %, and PID tuning (Kc, Ti)
-- Alarms (LO / HI / HH), trend plot, instrument index table
-- Safety: R-101 high-high temperature trip (TAHH-101 at 70 °C) and relief valve PSV-101
-- Disturbance buttons: cooling-water failure, +25 % toluene supply, +15 °C feed temperature
-- Adjustable simulation speed (1×–30×), light and dark mode
-
-## Process summary (from the Aspen file)
-
-| Item | Value |
+## Pages
+| Page | Content |
 |---|---|
-| Property method | NRTL |
-| Feeds | Toluene 1300 kg/h; HNO₃ 98 % 1100 kg/h; H₂SO₄ 98 % 1900 kg/h; spent acid 80 % 1350 kg/h |
-| R-101 / R-102 | CSTR, 0.8 m³ each, 54 °C / 52 °C, 1 bar |
-| V-101 flash | 125 °C, 0.1 bar (acid recovery) |
-| K-201 | DSTWU shortcut column, 0.1 bar (toluene recycle) |
-| K-601 | RadFrac, 51 stages, feed stage 26, 0.16 bar, RR = 8 |
-| Reactions | Toluene + HNO₃ → o-/m-/p-nitrotoluene; o-nitrotoluene + HNO₃ → DNT |
+| `home.html` | Cover page, authors, how to use |
+| `index.html` | DCS overview: three section blocks with key values (controller settings hidden). Click a block |
+| `nitration.html` | Mixer, nitrators R-101/R-102 with jackets (cascade control), acid separator, acid flash |
+| `washing.html` | Water wash, Na2CO3 neutralisation, final wash, separators |
+| `distillation.html` | Toluene recovery K-201, o-nitrotoluene column K-601, product cooler HE-101 (Aspen exchanger data) |
+| `tuning.html` | Loop workbench: bump test → identification → six tuning methods → graphs → apply (AUT/MAN/CAS); process sweeps; all loops; parameter register; **glossary** (`tuning.html#glossary`) |
+| `aspen-import.html` | **Load any Aspen `.bkp` / `.apwz`**: flowsheet drawn automatically, blocks and feeds listed, a full control structure proposed with a description of every controller; export CSV, Markdown for the report, and a MATLAB config |
+| `matlab/` | Step-by-step MATLAB scripts that connect to Aspen Plus (COM), read results, run step tests, identify models and tune loops (see `matlab/README_MATLAB.md`) |
 
-## Run locally
+Every section has its own drawing (layouts in `layouts.js`), so no instrument is cut off. The plant keeps its state when you move between pages in the same browser tab.
 
-Open `index.html` in any modern browser. Or serve it:
+## Data from the Aspen file
+Feeds, reactor conditions, separator splits, flash and column specifications, and the HE-101 cooler (018-K6B 168.9 → 30.1 °C, duty 82.1 kW, cooling water 30 → 44.2 °C ≈ 5.0 t/h). Kinetics, heat transfer, vessel holdups, valve sizes, alarm limits and the control structure are **estimates** (see the Parameter register in the Tuning page).
 
+## Limitations
+Simplified training model, not Aspen Dynamics. A 0.8 m³ jacket gives about 0.6 kW/K, far below the ≈ 480 kW nitration duty, so a real plant needs an internal coil or external cooling loop; the model uses an effective UA of 50 kW/K. Live controllers are PI. The Aspen Import page proposes controllers by rules and reads only the text `.bkp` format; the live simulator itself is specific to this plant. The MATLAB tuning code was tested in GNU Octave; the Aspen COM calls need testing on a machine with Aspen Plus. Not for real plant design or safety decisions. Some pages load Chart.js / JSZip from cdnjs (internet needed).
 
-
-## Deploy on GitHub Pages (share a link)
-
-1. Create a new GitHub repository and upload all files from this folder (keep the `.github` folder).
-2. Go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
-3. Push to `main`. The workflow in  deploys the site.
-4. Your link will be
-
-(Alternative without Actions: Settings → Pages → Source "Deploy from a branch" → `main` / `/ (root)`.)
-
-## Important limitations
-
-- This is a **simplified training and demonstration model**, not Aspen Dynamics and not a rigorous design tool.
-- Feeds, temperatures, volumes, separator splits and column specs come from the Aspen file.
-  The kinetic constants, heat transfer, controller tuning and downstream dynamics are **estimates** and are not calibrated to Aspen's solved results.
-- Assumed values (not in the Aspen file): 09-WATER flow (600 kg/h), K-201 and K-601 temperature setpoints, alarm limits, control scheme.
-- Nitration is hazardous in reality. Do not use this simulator for real plant design or safety decisions.
-
-## Repository layout
-
-```
-index.html                    the whole simulator
-README.md                     this file
-.github/workflows/pages.yml   GitHub Pages deployment
-```
+## Deploy
+Settings → Pages → Source: **GitHub Actions**, then push to `main`.
 
 ## License
-
-MIT – see `LICENSE`.
+MIT
